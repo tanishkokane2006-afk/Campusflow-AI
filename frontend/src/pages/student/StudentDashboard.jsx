@@ -1,20 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { 
-  Briefcase, 
-  FileText, 
-  Calendar, 
-  Award, 
-  Building2, 
-  MapPin, 
-  IndianRupee, 
-  CheckCircle2, 
-  ArrowRight, 
+import {
+  Briefcase,
+  FileText,
+  Calendar,
+  Award,
+  Building2,
+  MapPin,
+  IndianRupee,
+  ArrowRight,
   Sparkles,
-  Search
+  Search,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { jobAPI, applicationAPI } from '../../services/api';
+import { jobAPI, applicationAPI, extractList } from '../../services/api';
 import StatusBadge from '../../components/common/StatusBadge';
 import Button from '../../components/common/Button';
 import LoadingSkeleton from '../../components/common/LoadingSkeleton';
@@ -25,21 +24,18 @@ const StudentDashboard = () => {
   const [jobs, setJobs] = useState([]);
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [nowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
         setLoading(true);
-        const [jobsData, appsData] = await Promise.all([
-          jobAPI.getAll().catch(() => []),
-          applicationAPI.getMyApplications().catch(() => []),
+        const [jobsRes, appsRes] = await Promise.all([
+          jobAPI.getAll({ status: 'open', limit: 20 }).catch(() => ({ data: [] })),
+          applicationAPI.getMyApplications({ limit: 20 }).catch(() => ({ data: [] })),
         ]);
-        setJobs(Array.isArray(jobsData) ? jobsData : []);
-        setApplications(Array.isArray(appsData) ? appsData : []);
-      } catch (err) {
-        console.error('Failed to load dashboard data:', err);
-        setError('Unable to fetch latest placement data.');
+        setJobs(extractList(jobsRes));
+        setApplications(extractList(appsRes));
       } finally {
         setLoading(false);
       }
@@ -48,17 +44,24 @@ const StudentDashboard = () => {
     fetchDashboardData();
   }, []);
 
-  // Helper to check eligibility locally for card badge
   const isEligible = (job) => {
     if (!user) return false;
-    const cgpaOk = (user.cgpa || 0) >= (job.minimumCGPA || 0);
-    const branchOk = job.eligibleBranches?.includes(user.branch);
-    return cgpaOk && branchOk;
+    if (job.status === 'closed') return false;
+    if (new Date(job.deadline).getTime() < nowMs) return false;
+    if (!job.allowPlacedStudents && user.placementStatus === 'Placed') return false;
+    if ((user.cgpa || 0) < (job.minimumCGPA || 0)) return false;
+    if (job.requireVerifiedCGPA && !user.cgpaVerified) return false;
+    const branchOk = job.eligibleBranches?.some(
+      (b) => b.toLowerCase() === (user.branch || '').toLowerCase()
+    );
+    if (!branchOk) return false;
+    const userSkills = new Set((user.skills || []).map((s) => s.toLowerCase()));
+    return (job.skills || []).every((s) => userSkills.has(s.toLowerCase()));
   };
 
   const eligibleJobsCount = jobs.filter(isEligible).length;
-  const interviewsCount = applications.filter(a => a.status === 'Interview').length;
-  const selectedCount = applications.filter(a => a.status === 'Selected').length;
+  const interviewsCount = applications.filter((a) => a.status === 'Interview').length;
+  const selectedCount = applications.filter((a) => a.status === 'Selected').length;
 
   if (loading) {
     return (
@@ -71,19 +74,18 @@ const StudentDashboard = () => {
 
   return (
     <div className="space-y-8">
-      {/* Header Banner */}
       <div className="bg-gradient-to-r from-blue-900 to-slate-900 rounded-2xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
         <div className="relative z-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-semibold mb-3">
-            <Sparkles className="w-3.5 h-3.5" /> Campus Placement Season 2025–26
+            <Sparkles className="w-3.5 h-3.5" /> Campus Placement Portal
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Good morning, {user?.name || 'Student'}
+            Welcome back, {user?.name || 'Student'}
           </h1>
           <p className="mt-2 text-sm sm:text-base text-slate-300 leading-relaxed">
-            Track your placement journey, explore eligible opportunities, and prepare for upcoming interviews.
+            Explore open placement drives, track your applications, and prepare with real AI-generated interview questions.
           </p>
-          
+
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link to="/student/drives">
               <Button variant="primary" size="md" icon={Search}>
@@ -91,7 +93,12 @@ const StudentDashboard = () => {
               </Button>
             </Link>
             <Link to="/student/ai-assistant">
-              <Button variant="outline" size="md" className="bg-white/10 text-white border-white/20 hover:bg-white/20" icon={Sparkles}>
+              <Button
+                variant="outline"
+                size="md"
+                className="bg-white/10 text-white border-white/20 hover:bg-white/20"
+                icon={Sparkles}
+              >
                 AI Interview Copilot
               </Button>
             </Link>
@@ -99,7 +106,6 @@ const StudentDashboard = () => {
         </div>
       </div>
 
-      {/* Summary Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -142,12 +148,11 @@ const StudentDashboard = () => {
         </div>
       </div>
 
-      {/* Recommended Opportunities */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Recommended Opportunities</h2>
-            <p className="text-xs text-slate-500">Placement drives matching your profile & branch</p>
+            <h2 className="text-lg font-bold text-slate-900">Open Placement Drives</h2>
+            <p className="text-xs text-slate-500">Latest opportunities matching your profile criteria</p>
           </div>
           <Link to="/student/drives" className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
             View all ({jobs.length}) <ArrowRight className="w-3.5 h-3.5" />
@@ -156,16 +161,16 @@ const StudentDashboard = () => {
 
         {jobs.length === 0 ? (
           <div className="bg-white p-8 rounded-xl border border-slate-200 text-center">
-            <p className="text-sm text-slate-500">No active placement drives announced yet.</p>
+            <p className="text-sm text-slate-500">No open placement drives announced yet.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {jobs.slice(0, 6).map((job) => {
               const eligible = isEligible(job);
-              const companyName = job.companyId?.name || 'Top Recruiting Company';
-              
+              const companyName = job.companyId?.name || 'Recruiting Company';
+
               return (
-                <div 
+                <div
                   key={job._id}
                   className="bg-white rounded-xl border border-slate-200 hover:border-slate-300 hover:shadow-md transition-all p-5 flex flex-col justify-between"
                 >
@@ -209,7 +214,7 @@ const StudentDashboard = () => {
                     )}
                   </div>
 
-                  <Link to={`/student/drives?selected=${job._id}`}>
+                  <Link to={`/student/drives/${job._id}`}>
                     <Button variant="outline" size="sm" className="w-full">
                       View Details
                     </Button>
@@ -221,11 +226,10 @@ const StudentDashboard = () => {
         )}
       </div>
 
-      {/* Application Progress */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Application Progress</h2>
+            <h2 className="text-lg font-bold text-slate-900">Recent Applications</h2>
             <p className="text-xs text-slate-500">Live status of your submitted applications</p>
           </div>
           <Link to="/student/applications" className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
@@ -243,15 +247,23 @@ const StudentDashboard = () => {
         ) : (
           <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
             {applications.slice(0, 5).map((app) => (
-              <div key={app._id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors">
+              <div
+                key={app._id}
+                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/50 transition-colors"
+              >
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-sm shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                     <Briefcase className="w-5 h-5" />
                   </div>
                   <div>
                     <h4 className="text-sm font-bold text-slate-900">{app.jobId?.title || 'Placement Role'}</h4>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Applied on {new Date(app.appliedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                      Applied on{' '}
+                      {new Date(app.appliedAt).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
                     </p>
                   </div>
                 </div>

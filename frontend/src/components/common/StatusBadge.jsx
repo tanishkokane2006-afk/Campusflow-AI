@@ -1,12 +1,15 @@
 import React from 'react';
-import { 
-  CheckCircle2, 
-  Clock, 
-  UserCheck, 
-  Calendar, 
-  Award, 
-  XCircle, 
-  AlertCircle 
+import {
+  CheckCircle2,
+  Clock,
+  UserCheck,
+  Calendar,
+  Award,
+  XCircle,
+  AlertCircle,
+  ShieldCheck,
+  ShieldAlert,
+  Lock,
 } from 'lucide-react';
 
 const StatusBadge = ({ status, size = 'md' }) => {
@@ -47,6 +50,36 @@ const StatusBadge = ({ status, size = 'md' }) => {
       label: 'Not Eligible',
       bg: 'bg-slate-100 text-slate-600 border-slate-200',
       icon: AlertCircle,
+    },
+    open: {
+      label: 'Open',
+      bg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      icon: CheckCircle2,
+    },
+    closed: {
+      label: 'Closed',
+      bg: 'bg-slate-100 text-slate-600 border-slate-200',
+      icon: Lock,
+    },
+    Verified: {
+      label: 'CGPA Verified',
+      bg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      icon: ShieldCheck,
+    },
+    Unverified: {
+      label: 'Pending Verification',
+      bg: 'bg-amber-50 text-amber-700 border-amber-200',
+      icon: ShieldAlert,
+    },
+    Placed: {
+      label: 'Placed',
+      bg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      icon: Award,
+    },
+    'Not Placed': {
+      label: 'Seeking Placement',
+      bg: 'bg-blue-50 text-blue-700 border-blue-200',
+      icon: Clock,
     },
   };
 

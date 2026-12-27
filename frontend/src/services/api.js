@@ -9,7 +9,7 @@ const api = axios.create({
   },
 });
 
-// Request interceptor to attach JWT token
+// Attach JWT token
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
@@ -21,14 +21,16 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor to handle authorization errors globally
+// Handle 401 globally (skip redirect on login/register attempts so inline errors show)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    const requestUrl = error.config?.url || '';
+    const isAuthAttempt = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+
+    if (error.response && error.response.status === 401 && !isAuthAttempt) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      // Only redirect if not already on auth pages
       if (!window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/register')) {
         window.location.href = '/login';
       }
@@ -36,6 +38,12 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+export const extractList = (payload) => {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+};
 
 export const authAPI = {
   login: async (credentials) => {
@@ -53,26 +61,79 @@ export const userAPI = {
     const response = await api.get('/users/profile');
     return response.data;
   },
+  updateProfile: async (profileData) => {
+    const response = await api.put('/users/profile', profileData);
+    return response.data;
+  },
+  uploadResume: async (file) => {
+    const formData = new FormData();
+    formData.append('resume', file);
+    const response = await api.post('/users/profile/resume', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  },
+  fetchResumeBlob: async (studentId = null) => {
+    const path = studentId ? `/users/${studentId}/resume` : '/users/profile/resume';
+    const response = await api.get(path, { responseType: 'blob' });
+    return response.data;
+  },
+  getStudents: async (params = {}) => {
+    const response = await api.get('/users/students', { params });
+    return response.data;
+  },
+  verifyStudentCgpa: async (studentId, payload) => {
+    const response = await api.patch(`/users/${studentId}/verify-cgpa`, payload);
+    return response.data;
+  },
 };
 
 export const companyAPI = {
-  getAll: async () => {
-    const response = await api.get('/companies');
+  getAll: async (params = {}) => {
+    const response = await api.get('/companies', { params });
     return response.data;
   },
   create: async (companyData) => {
     const response = await api.post('/companies', companyData);
     return response.data;
   },
+  update: async (id, companyData) => {
+    const response = await api.put(`/companies/${id}`, companyData);
+    return response.data;
+  },
+  remove: async (id) => {
+    const response = await api.delete(`/companies/${id}`);
+    return response.data;
+  },
 };
 
 export const jobAPI = {
-  getAll: async () => {
-    const response = await api.get('/jobs');
+  getAll: async (params = {}) => {
+    const response = await api.get('/jobs', { params });
+    return response.data;
+  },
+  getById: async (id) => {
+    const response = await api.get(`/jobs/${id}`);
     return response.data;
   },
   create: async (jobData) => {
     const response = await api.post('/jobs', jobData);
+    return response.data;
+  },
+  update: async (id, jobData) => {
+    const response = await api.put(`/jobs/${id}`, jobData);
+    return response.data;
+  },
+  updateStatus: async (id, status) => {
+    const response = await api.patch(`/jobs/${id}/status`, { status });
+    return response.data;
+  },
+  remove: async (id) => {
+    const response = await api.delete(`/jobs/${id}`);
+    return response.data;
+  },
+  getAnalyticsSummary: async () => {
+    const response = await api.get('/jobs/analytics/summary');
     return response.data;
   },
 };
@@ -89,16 +150,23 @@ export const applicationAPI = {
     const response = await api.post('/applications', { jobId });
     return response.data;
   },
-  getMyApplications: async () => {
-    const response = await api.get('/applications/my');
+  getMyApplications: async (params = {}) => {
+    const response = await api.get('/applications/my', { params });
     return response.data;
   },
-  getJobApplications: async (jobId) => {
-    const response = await api.get(`/applications/job/${jobId}`);
+  getJobApplications: async (jobId, params = {}) => {
+    const response = await api.get(`/applications/job/${jobId}`, { params });
     return response.data;
   },
   updateStatus: async (applicationId, status) => {
     const response = await api.put(`/applications/${applicationId}/status`, { status });
+    return response.data;
+  },
+};
+
+export const aiAPI = {
+  generateInterviewQuestions: async (payload) => {
+    const response = await api.post('/ai/interview-questions', payload);
     return response.data;
   },
 };

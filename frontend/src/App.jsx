@@ -21,9 +21,9 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import Companies from './pages/admin/Companies';
 import PlacementDrivesAdmin from './pages/admin/PlacementDrivesAdmin';
 import ApplicantsAdmin from './pages/admin/ApplicantsAdmin';
+import StudentsAdmin from './pages/admin/StudentsAdmin';
 import AnalyticsAdmin from './pages/admin/AnalyticsAdmin';
 
-// Index Redirect Component
 const RootRedirect = () => {
   const { user, loading } = useAuth();
   if (loading) return null;
@@ -36,11 +36,8 @@ function App() {
     <AuthProvider>
       <Router>
         <Routes>
-          {/* Public Auth Routes */}
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-
-          {/* Root Redirect */}
           <Route path="/" element={<RootRedirect />} />
 
           {/* Student Protected Routes */}
@@ -71,10 +68,10 @@ function App() {
             <Route path="/admin/companies" element={<Companies />} />
             <Route path="/admin/drives" element={<PlacementDrivesAdmin />} />
             <Route path="/admin/applicants" element={<ApplicantsAdmin />} />
+            <Route path="/admin/students" element={<StudentsAdmin />} />
             <Route path="/admin/analytics" element={<AnalyticsAdmin />} />
           </Route>
 
-          {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>

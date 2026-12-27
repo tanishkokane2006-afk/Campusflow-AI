@@ -1,45 +1,42 @@
-const express = require("express");
 const dotenv = require("dotenv");
-const connectDB = require("./config/db");
-const userRoutes = require("./routes/userRoutes");
-const jobRoutes = require("./routes/jobRoutes");
-const authRoutes = require("./routes/authRoutes");
-const applicationRoutes = require("./routes/applicationRoutes");
-const companyRoutes = require("./routes/companyRoutes");
-const eligibilityRoutes = require("./routes/eligibilityRoutes");
-
 dotenv.config();
 
-const app = express();
+const { getEnv } = require("./config/env");
+const { connectDB, disconnectDB } = require("./config/db");
+const createApp = require("./app");
 
-app.use(express.json());
-
-// Enable CORS for frontend integration
-app.use((req, res, next) => {
-    res.header("Access-Control-Allow-Origin", "*");
-    res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
-    res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-    if (req.method === "OPTIONS") {
-        return res.sendStatus(200);
+const startServer = async () => {
+    let env;
+    try {
+        env = getEnv();
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
     }
-    next();
-});
 
-connectDB();
+    try {
+        await connectDB(env.MONGO_URI);
+        console.log("MongoDB connected successfully");
+    } catch (error) {
+        console.error("Failed to connect to MongoDB. Exiting:", error.message);
+        process.exit(1);
+    }
 
-app.use("/api/jobs", jobRoutes);
-app.use("/api/auth", authRoutes);
-app.use("/api/users", userRoutes);
-app.use("/api/applications", applicationRoutes);
-app.use("/api/companies", companyRoutes);
-app.use("/api/eligibility", eligibilityRoutes);
+    const app = createApp();
+    const server = app.listen(env.PORT, () => {
+        console.log(`CampusFlow AI API running on port ${env.PORT} (${env.NODE_ENV})`);
+    });
 
-app.get("/", (req, res) => {
-    res.send("Welcome to CampusHire API");
-});
+    const shutdown = async (signal) => {
+        console.log(`\nReceived ${signal}. Shutting down gracefully...`);
+        server.close(async () => {
+            await disconnectDB();
+            process.exit(0);
+        });
+    };
 
-const PORT = process.env.PORT || 5000;
+    process.on("SIGINT", () => shutdown("SIGINT"));
+    process.on("SIGTERM", () => shutdown("SIGTERM"));
+};
 
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-});
+startServer();

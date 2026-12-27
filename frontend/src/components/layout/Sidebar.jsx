@@ -1,21 +1,22 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  Briefcase, 
-  FileText, 
-  User, 
-  Sparkles, 
-  Building2, 
-  Users, 
-  BarChart3, 
+import {
+  LayoutDashboard,
+  Briefcase,
+  FileText,
+  User,
+  Sparkles,
+  Building2,
+  Users,
+  ShieldCheck,
+  BarChart3,
   GraduationCap,
-  LogOut
+  LogOut,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
-  const { user, logout, isStudent, isAdmin } = useAuth();
+  const { user, logout, isAdmin } = useAuth();
 
   const studentLinks = [
     { name: 'Dashboard', path: '/student/dashboard', icon: LayoutDashboard },
@@ -30,6 +31,7 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     { name: 'Companies', path: '/admin/companies', icon: Building2 },
     { name: 'Placement Drives', path: '/admin/drives', icon: Briefcase },
     { name: 'Applicants', path: '/admin/applicants', icon: Users },
+    { name: 'Students & CGPA', path: '/admin/students', icon: ShieldCheck },
     { name: 'Analytics', path: '/admin/analytics', icon: BarChart3 },
   ];
 
@@ -37,7 +39,6 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
 
   return (
     <>
-      {/* Mobile backdrop */}
       {isMobileOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs lg:hidden"
@@ -50,7 +51,6 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {/* Brand Header */}
         <div className="h-16 px-6 flex items-center gap-3 border-b border-slate-800">
           <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
             <GraduationCap className="w-5 h-5" />
@@ -65,7 +65,6 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
           </div>
         </div>
 
-        {/* Navigation */}
         <div className="flex-1 py-6 px-3 space-y-1 overflow-y-auto">
           <div className="px-3 pb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
             Menu
@@ -99,7 +98,6 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
           })}
         </div>
 
-        {/* User Footer Profile */}
         <div className="p-4 border-t border-slate-800 bg-slate-950/40">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3 overflow-hidden">

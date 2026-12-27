@@ -1,164 +1,229 @@
 const Application = require("../models/Application");
 const Job = require("../models/Job");
 const User = require("../models/User");
-
+const AppError = require("../utils/AppError");
+const { evaluateEligibility } = require("../services/eligibilityService");
+const { canTransitionStatus, getAllowedNextStatuses } = require("../utils/constants");
+const { sendApplicationStatusEmail } = require("../services/emailService");
+const { parsePagination, buildPaginationMeta } = require("../utils/pagination");
 
 // Student applies for a job
-const applyForJob = async (req, res) => {
+const applyForJob = async (req, res, next) => {
     try {
         const { jobId } = req.body;
 
-        const job = await Job.findById(jobId);
+        const [job, student] = await Promise.all([
+            Job.findById(jobId).populate("companyId", "name"),
+            User.findById(req.user.id),
+        ]);
 
         if (!job) {
-            return res.status(404).json({
-                message: "Placement drive not found"
-            });
+            return next(new AppError(404, "Placement drive not found"));
         }
-
-        const student = await User.findById(req.user.id);
 
         if (!student) {
-            return res.status(404).json({
-                message: "Student not found"
-            });
+            return next(new AppError(404, "Student not found"));
         }
 
-        // Check CGPA eligibility
-        if (student.cgpa < job.minimumCGPA) {
-            return res.status(400).json({
-                message: `Not eligible. Minimum CGPA required is ${job.minimumCGPA}`
-            });
+        // Single eligibility check shared with GET /api/eligibility/:jobId
+        const eligibility = evaluateEligibility(student, job);
+        if (!eligibility.eligible) {
+            return next(
+                new AppError(400, eligibility.reasons[0] || "Not eligible for this placement drive", {
+                    reasons: eligibility.reasons,
+                    checks: eligibility.checks,
+                })
+            );
         }
 
-        // Check branch eligibility
-        if (!job.eligibleBranches.includes(student.branch)) {
-            return res.status(400).json({
-                message: `Not eligible. Eligible branches are: ${job.eligibleBranches.join(", ")}`
-            });
-        }
-
-        // Check duplicate application
+        // Pre-check duplicate (unique index also guarantees integrity under race conditions)
         const existingApplication = await Application.findOne({
             studentId: req.user.id,
-            jobId
+            jobId,
         });
 
         if (existingApplication) {
-            return res.status(400).json({
-                message: "Already applied for this job"
-            });
+            return next(new AppError(409, "You have already applied for this placement drive"));
         }
 
-        // Create application
         const application = await Application.create({
             studentId: req.user.id,
-            jobId
+            jobId,
+            status: "Applied",
+            statusHistory: [
+                {
+                    status: "Applied",
+                    changedAt: new Date(),
+                    changedBy: req.user.id,
+                },
+            ],
         });
 
         res.status(201).json({
             message: "Application submitted successfully",
-            application
+            application,
         });
-
     } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
 
-
-// Student views their applications
-const getMyApplications = async (req, res) => {
+// Student views their applications (paginated)
+const getMyApplications = async (req, res, next) => {
     try {
-        const applications = await Application.find({
-            studentId: req.user.id
-        })
-        .populate(
-            "jobId",
-            "title location salary"
-        )
-        .sort({ appliedAt: -1 });
-
-        res.json(applications);
-
-    } catch (error) {
-        res.status(500).json({
-            message: error.message
+        const query = req.validatedQuery || req.query;
+        const { page, limit, skip } = parsePagination(query, {
+            page: 1,
+            limit: 10,
+            maxLimit: 100,
         });
+
+        const filter = { studentId: req.user.id };
+        if (query.status && query.status !== "ALL") {
+            filter.status = query.status;
+        }
+
+        const [applications, total] = await Promise.all([
+            Application.find(filter)
+                .populate({
+                    path: "jobId",
+                    select: "title location salary deadline status companyId",
+                    populate: { path: "companyId", select: "name industry" },
+                })
+                .sort({ appliedAt: -1 })
+                .skip(skip)
+                .limit(limit),
+            Application.countDocuments(filter),
+        ]);
+
+        res.json({
+            data: applications,
+            pagination: buildPaginationMeta(total, page, limit),
+        });
+    } catch (error) {
+        next(error);
     }
 };
 
-
-// Admin views applicants for a particular job
-const getJobApplications = async (req, res) => {
+// Admin views applicants for a particular job (paginated)
+const getJobApplications = async (req, res, next) => {
     try {
         const { jobId } = req.params;
-
-        const applications = await Application.find({
-            jobId
-        })
-        .populate(
-            "studentId",
-            "name email branch cgpa graduationYear skills"
-        )
-        .populate(
-            "jobId",
-            "title location salary minimumCGPA"
-        )
-        .sort({ appliedAt: -1 });
-
-        res.json(applications);
-
-    } catch (error) {
-        res.status(500).json({
-            message: error.message
+        const query = req.validatedQuery || req.query;
+        const { page, limit, skip } = parsePagination(query, {
+            page: 1,
+            limit: 20,
+            maxLimit: 100,
         });
+
+        const jobExists = await Job.exists({ _id: jobId });
+        if (!jobExists) {
+            return next(new AppError(404, "Placement drive not found"));
+        }
+
+        const filter = { jobId };
+        if (query.status && query.status !== "ALL") {
+            filter.status = query.status;
+        }
+
+        const [applications, total] = await Promise.all([
+            Application.find(filter)
+                .populate(
+                    "studentId",
+                    "name email branch cgpa cgpaVerified graduationYear skills placementStatus resume"
+                )
+                .populate(
+                    "jobId",
+                    "title location salary minimumCGPA status deadline"
+                )
+                .sort({ appliedAt: -1 })
+                .skip(skip)
+                .limit(limit),
+            Application.countDocuments(filter),
+        ]);
+
+        const enriched = applications.map((app) => {
+            const obj = app.toJSON();
+            obj.allowedNextStatuses = getAllowedNextStatuses(app.status);
+            return obj;
+        });
+
+        res.json({
+            data: enriched,
+            pagination: buildPaginationMeta(total, page, limit),
+        });
+    } catch (error) {
+        next(error);
     }
 };
 
-const updateApplicationStatus = async (req, res) => {
+// Admin updates application status with strict transition rules + email notification
+const updateApplicationStatus = async (req, res, next) => {
     try {
-        const { status } = req.body;
+        const { status: nextStatus } = req.body;
 
-        const allowedStatuses = [
-            "Applied",
-            "Shortlisted",
-            "Interview",
-            "Selected",
-            "Rejected"
-        ];
-
-        if (!allowedStatuses.includes(status)) {
-            return res.status(400).json({
-                message: "Invalid application status"
+        const application = await Application.findById(req.params.id)
+            .populate("studentId", "name email placementStatus")
+            .populate({
+                path: "jobId",
+                select: "title companyId",
+                populate: { path: "companyId", select: "name" },
             });
-        }
-
-        const application = await Application.findById(
-            req.params.id
-        );
 
         if (!application) {
-            return res.status(404).json({
-                message: "Application not found"
+            return next(new AppError(404, "Application not found"));
+        }
+
+        const allowed = getAllowedNextStatuses(application.status);
+        if (!canTransitionStatus(application.status, nextStatus)) {
+            const hint =
+                allowed.length > 0
+                    ? `Allowed next statuses from '${application.status}': ${allowed.join(", ")}.`
+                    : `No further status changes are allowed from '${application.status}'.`;
+            return next(
+                new AppError(
+                    400,
+                    `Invalid status transition from '${application.status}' to '${nextStatus}'. ${hint}`
+                )
+            );
+        }
+
+        application.status = nextStatus;
+        application.statusHistory.push({
+            status: nextStatus,
+            changedAt: new Date(),
+            changedBy: req.user.id,
+        });
+        await application.save();
+
+        // Mark student as Placed once selected
+        if (nextStatus === "Selected" && application.studentId) {
+            await User.findByIdAndUpdate(application.studentId._id, {
+                placementStatus: "Placed",
             });
         }
 
-        application.status = status;
+        let emailNotification = { sent: false, reason: "Missing recipient email" };
+        if (application.studentId?.email) {
+            emailNotification = await sendApplicationStatusEmail({
+                to: application.studentId.email,
+                studentName: application.studentId.name,
+                jobTitle: application.jobId?.title || "Placement Drive",
+                companyName: application.jobId?.companyId?.name || "Recruiting Company",
+                status: nextStatus,
+            });
+        }
 
-        await application.save();
+        const responseApp = application.toJSON();
+        responseApp.allowedNextStatuses = getAllowedNextStatuses(application.status);
 
         res.json({
             message: "Application status updated successfully",
-            application
+            application: responseApp,
+            emailNotification,
         });
-
     } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
 
@@ -166,5 +231,5 @@ module.exports = {
     applyForJob,
     getMyApplications,
     getJobApplications,
-    updateApplicationStatus
+    updateApplicationStatus,
 };

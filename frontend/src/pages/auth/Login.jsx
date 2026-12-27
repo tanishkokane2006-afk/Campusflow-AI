@@ -27,24 +27,17 @@ const Login = () => {
     try {
       const res = await login(email, password);
       const userRole = res.user?.role;
-      const redirect = location.state?.from?.pathname || (userRole === 'admin' ? '/admin/dashboard' : '/student/dashboard');
+      const redirect =
+        location.state?.from?.pathname ||
+        (userRole === 'admin' ? '/admin/dashboard' : '/student/dashboard');
       navigate(redirect, { replace: true });
     } catch (err) {
-      console.error('Login error:', err);
-      const msg = err.response?.data?.message || 'Invalid email or password. If you are new, please create an account below.';
+      const msg =
+        err.response?.data?.message ||
+        'Invalid email or password. If you are new, please create a student account below.';
       setError(msg);
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const handleDemoFill = (role) => {
-    if (role === 'student') {
-      setEmail('student@example.com');
-      setPassword('password123');
-    } else {
-      setEmail('admin@example.com');
-      setPassword('admin123');
     }
   };
 
@@ -69,6 +62,12 @@ const Login = () => {
           {error && (
             <div className="mb-6 bg-rose-50 border border-rose-200 rounded-lg p-3 text-xs text-rose-700 font-medium">
               {error}
+            </div>
+          )}
+
+          {location.state?.registered && (
+            <div className="mb-6 bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs text-emerald-700 font-medium">
+              Account created successfully. Sign in with your email and password.
             </div>
           )}
 
@@ -105,31 +104,14 @@ const Login = () => {
             </Button>
           </form>
 
-          {/* Quick Demo Credentials helper */}
-          <div className="mt-6 pt-6 border-t border-slate-100">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider text-center mb-3">
-              Quick Test Credentials
+          <div className="mt-6 pt-5 border-t border-slate-100 flex items-start gap-2 text-xs text-slate-500">
+            <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+            <p>
+              Administrator accounts are provisioned via server environment variables — no default admin password is shipped publicly.
             </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleDemoFill('student')}
-                className="text-xs bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 py-2 px-3 rounded-lg font-medium transition-colors text-center"
-              >
-                Student Demo
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoFill('admin')}
-                className="text-xs bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 py-2 px-3 rounded-lg font-medium transition-colors text-center flex items-center justify-center gap-1"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Admin Demo
-              </button>
-            </div>
           </div>
 
-          <div className="mt-6 text-center text-xs text-slate-600">
+          <div className="mt-5 text-center text-xs text-slate-600">
             Don't have a student account?{' '}
             <Link to="/register" className="font-semibold text-blue-600 hover:text-blue-500">
               Create an account

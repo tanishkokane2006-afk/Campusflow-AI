@@ -1,28 +1,25 @@
 const jwt = require("jsonwebtoken");
+const { getEnv } = require("../config/env");
+const AppError = require("../utils/AppError");
 
-const protect = (req, res, next) => {
+const protect = (req, _res, next) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return next(new AppError(401, "Not authorized, token missing"));
+    }
+
+    const token = authHeader.slice(7).trim();
+    if (!token) {
+        return next(new AppError(401, "Not authorized, token missing"));
+    }
+
     try {
-        const token = req.headers.authorization?.split(" ")[1];
-
-        if (!token) {
-            return res.status(401).json({
-                message: "Not authorized, token missing"
-            });
-        }
-
-        const decoded = jwt.verify(
-            token,
-            process.env.JWT_SECRET
-        );
-
-        req.user = decoded;
-
+        const env = getEnv();
+        const decoded = jwt.verify(token, env.JWT_SECRET);
+        req.user = { id: decoded.id, role: decoded.role };
         next();
-
-    } catch (error) {
-        return res.status(401).json({
-            message: "Not authorized, invalid token"
-        });
+    } catch (err) {
+        next(err);
     }
 };
 

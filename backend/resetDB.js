@@ -1,36 +1,41 @@
-const mongoose = require("mongoose");
 const dotenv = require("dotenv");
-const connectDB = require("./config/db");
+dotenv.config();
+
+const { getEnv } = require("./config/env");
+const { connectDB, disconnectDB } = require("./config/db");
 const User = require("./models/User");
 const Company = require("./models/Company");
 const Job = require("./models/Job");
 const Application = require("./models/Application");
 
-dotenv.config();
-
 const resetDatabase = async () => {
-    try {
-        await connectDB();
-        console.log("Connected to database. Starting fresh portal reset...");
-
-        // Delete all records from all collections
-        const userResult = await User.deleteMany({});
-        const companyResult = await Company.deleteMany({});
-        const jobResult = await Job.deleteMany({});
-        const appResult = await Application.deleteMany({});
-
-        console.log(`\nPortal Cleanup Summary:`);
-        console.log(`- Removed ${userResult.deletedCount} User profiles`);
-        console.log(`- Removed ${companyResult.deletedCount} Companies`);
-        console.log(`- Removed ${jobResult.deletedCount} Placement drives`);
-        console.log(`- Removed ${appResult.deletedCount} Applications`);
-
-        console.log("\nFresh Portal initialized successfully! All seed data removed.");
-        process.exit(0);
-    } catch (error) {
-        console.error("Database Reset Error:", error);
-        process.exit(1);
+    const env = getEnv();
+    if (env.NODE_ENV === "production") {
+        throw new Error("Refusing to run resetDB.js in production environment.");
     }
+
+    await connectDB(env.MONGO_URI);
+    console.log("Connected to database. Starting fresh portal reset...");
+
+    const [userResult, companyResult, jobResult, appResult] = await Promise.all([
+        User.deleteMany({}),
+        Company.deleteMany({}),
+        Job.deleteMany({}),
+        Application.deleteMany({}),
+    ]);
+
+    console.log("\nPortal Cleanup Summary:");
+    console.log(`- Removed ${userResult.deletedCount} User profiles`);
+    console.log(`- Removed ${companyResult.deletedCount} Companies`);
+    console.log(`- Removed ${jobResult.deletedCount} Placement drives`);
+    console.log(`- Removed ${appResult.deletedCount} Applications`);
+
+    await disconnectDB();
+    process.exit(0);
 };
 
-resetDatabase();
+resetDatabase().catch(async (error) => {
+    console.error("Database Reset Error:", error.message);
+    await disconnectDB();
+    process.exit(1);
+});

@@ -1,23 +1,35 @@
 const mongoose = require("mongoose");
 
-const connectDB = async () => {
-    try {
-        await mongoose.connect(process.env.MONGO_URI, {
-            serverSelectionTimeoutMS: 5000,
-        });
-        console.log("MongoDB connected successfully");
-    } catch (error) {
-        console.log("MongoDB Atlas connection failed:", error.message);
-        console.log("Attempting local MongoDB connection fallback...");
-        try {
-            await mongoose.connect("mongodb://127.0.0.1:27017/campusflow", {
-                serverSelectionTimeoutMS: 3000,
-            });
-            console.log("Local MongoDB connected successfully");
-        } catch (localErr) {
-            console.error("Local MongoDB connection also failed:", localErr.message);
-        }
+const connectDB = async (mongoUri) => {
+    if (!mongoUri) {
+        throw new Error("MONGO_URI is required to connect to MongoDB");
+    }
+
+    await mongoose.connect(mongoUri, {
+        serverSelectionTimeoutMS: 10000,
+    });
+
+    return mongoose.connection;
+};
+
+const disconnectDB = async () => {
+    if (mongoose.connection.readyState !== 0) {
+        await mongoose.disconnect();
     }
 };
 
-module.exports = connectDB;
+const getDBStatus = () => {
+    const states = {
+        0: "disconnected",
+        1: "connected",
+        2: "connecting",
+        3: "disconnecting",
+    };
+    return states[mongoose.connection.readyState] || "unknown";
+};
+
+module.exports = {
+    connectDB,
+    disconnectDB,
+    getDBStatus,
+};

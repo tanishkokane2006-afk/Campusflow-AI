@@ -1,15 +1,38 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { authAPI, userAPI } from '../services/api';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem('user');
-    return savedUser ? JSON.parse(savedUser) : null;
+    try {
+      const savedUser = localStorage.getItem('user');
+      return savedUser ? JSON.parse(savedUser) : null;
+    } catch {
+      return null;
+    }
   });
   const [token, setToken] = useState(() => localStorage.getItem('token') || null);
   const [loading, setLoading] = useState(true);
+
+  const logout = useCallback(() => {
+    setUser(null);
+    setToken(null);
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  }, []);
+
+  const updateUserState = useCallback((nextUser) => {
+    setUser((prev) => {
+      const resolved = typeof nextUser === 'function' ? nextUser(prev) : nextUser;
+      if (resolved) {
+        localStorage.setItem('user', JSON.stringify(resolved));
+      } else {
+        localStorage.removeItem('user');
+      }
+      return resolved;
+    });
+  }, []);
 
   useEffect(() => {
     const initializeAuth = async () => {
@@ -17,12 +40,8 @@ export const AuthProvider = ({ children }) => {
       if (storedToken) {
         try {
           const profileData = await userAPI.getProfile();
-          // Profile response format: { message, user }
-          const fetchedUser = profileData.user;
-          setUser(fetchedUser);
-          localStorage.setItem('user', JSON.stringify(fetchedUser));
-        } catch (error) {
-          console.error('Failed to fetch user profile:', error);
+          updateUserState(profileData.user);
+        } catch {
           logout();
         }
       }
@@ -30,29 +49,20 @@ export const AuthProvider = ({ children }) => {
     };
 
     initializeAuth();
-  }, []);
+  }, [logout, updateUserState]);
 
   const login = async (email, password) => {
     const data = await authAPI.login({ email, password });
     if (data.token && data.user) {
       setToken(data.token);
-      setUser(data.user);
+      updateUserState(data.user);
       localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
     }
     return data;
   };
 
   const register = async (formData) => {
-    const data = await authAPI.register(formData);
-    return data;
-  };
-
-  const logout = () => {
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    return authAPI.register(formData);
   };
 
   const isStudent = user?.role === 'student';
@@ -69,7 +79,7 @@ export const AuthProvider = ({ children }) => {
         logout,
         isStudent,
         isAdmin,
-        setUser
+        setUser: updateUserState,
       }}
     >
       {children}

@@ -1,9 +1,29 @@
-const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
+const { getEnv } = require("../config/env");
+const AppError = require("../utils/AppError");
 
+const formatUser = (user) => ({
+    id: user._id,
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    branch: user.branch,
+    cgpa: user.cgpa,
+    cgpaVerified: Boolean(user.cgpaVerified),
+    cgpaVerifiedAt: user.cgpaVerifiedAt || null,
+    graduationYear: user.graduationYear,
+    skills: user.skills || [],
+    education: user.education || "",
+    phone: user.phone || "",
+    resume: user.resume || null,
+    resumeUploadedAt: user.resumeUploadedAt || null,
+    placementStatus: user.placementStatus || "Not Placed",
+});
 
-const registerUser = async (req, res) => {
+const registerUser = async (req, res, next) => {
     try {
         const {
             name,
@@ -14,112 +34,77 @@ const registerUser = async (req, res) => {
             graduationYear,
             skills,
             education,
-            phone
+            phone,
         } = req.body;
 
-        // Check if user already exists
         const existingUser = await User.findOne({ email });
-
         if (existingUser) {
-            return res.status(400).json({
-                message: "User already exists"
-            });
+            return next(new AppError(409, "An account with this email already exists"));
         }
 
-        // Hash password
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        // Create user
         const user = await User.create({
             name,
             email,
             password: hashedPassword,
+            role: "student",
             branch,
             cgpa,
+            cgpaVerified: false,
             graduationYear,
             skills: skills || [],
             education,
-            phone
+            phone,
         });
 
         res.status(201).json({
             message: "User registered successfully",
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                role: user.role,
-                branch: user.branch,
-                cgpa: user.cgpa,
-                graduationYear: user.graduationYear,
-                skills: user.skills
-            }
+            user: formatUser(user),
         });
-
     } catch (error) {
-        res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
 
-const loginUser = async (req, res) => {
+const loginUser = async (req, res, next) => {
     try {
         const { email, password } = req.body;
 
-        // Find user by email
-        const user = await User.findOne({ email });
-
+        const user = await User.findOne({ email }).select("+password");
         if (!user) {
-            return res.status(400).json({
-                message: "Invalid email or password"
-            });
+            return next(new AppError(401, "Invalid email or password"));
         }
 
-        // Compare password
-        const isPasswordCorrect = await bcrypt.compare(
-            password,
-            user.password
+        const isPasswordCorrect = await bcrypt.compare(password, user.password);
+        if (!isPasswordCorrect) {
+            return next(new AppError(401, "Invalid email or password"));
+        }
+
+        const env = getEnv();
+        const token = jwt.sign(
+            {
+                id: user._id.toString(),
+                role: user.role,
+            },
+            env.JWT_SECRET,
+            {
+                expiresIn: env.JWT_EXPIRES_IN,
+            }
         );
 
-        if (!isPasswordCorrect) {
-            return res.status(400).json({
-                message: "Invalid email or password"
-            });
-        }
-
-        const token = jwt.sign(
-    {
-        id: user._id,
-        role: user.role
-    },
-    process.env.JWT_SECRET,
-    {
-        expiresIn: "1d"
-    }
-    );
-
-        // Login successful
         res.json({
-                message: "Login successful",
-                 token,
-         user: {
-            id: user._id,
-            name: user.name,
-            email: user.email,
-            role: user.role
-        }
-});
-
-    } catch (error) {
-        res.status(500).json({
-            message: error.message
+            message: "Login successful",
+            token,
+            user: formatUser(user),
         });
+    } catch (error) {
+        next(error);
     }
 };
 
-
 module.exports = {
     registerUser,
-    loginUser
+    loginUser,
+    formatUser,
 };
