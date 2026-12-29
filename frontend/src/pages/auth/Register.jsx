@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GraduationCap, User, Mail, Lock, Phone, BookOpen, Award, Calendar, Wrench, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { formatApiError } from '../../services/api';
 import Button from '../../components/common/Button';
 import { Input, Select } from '../../components/common/Input';
 
@@ -72,9 +73,7 @@ const Register = () => {
       await register(payload);
       navigate('/login', { state: { registered: true } });
     } catch (err) {
-      console.error('Registration error:', err);
-      const msg = err.response?.data?.message || 'Registration failed. Please check your information.';
-      setError(msg);
+      setError(formatApiError(err, 'Registration failed. Please check your information.'));
     } finally {
       setIsLoading(false);
     }

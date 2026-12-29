@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -43,6 +43,36 @@ export const extractList = (payload) => {
   if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload?.data)) return payload.data;
   return [];
+};
+
+export const formatApiError = (error, fallback = 'Request failed. Please try again.') => {
+  if (!error) return fallback;
+
+  if (!error.response) {
+    return `Cannot reach the API server (${API_BASE_URL}). Verify the backend is running, VITE_API_URL is correct, and this site is listed in CORS_ORIGINS.`;
+  }
+
+  const data = error.response.data;
+  if (data && typeof data === 'object') {
+    if (Array.isArray(data.errors) && data.errors.length > 0) {
+      const details = data.errors
+        .map((e) => (typeof e === 'string' ? e : e.message || e.field))
+        .filter(Boolean)
+        .join(' · ');
+      if (details) {
+        return data.message ? `${data.message}: ${details}` : details;
+      }
+    }
+    if (data.message) {
+      return data.message;
+    }
+  }
+
+  if (error.response.status === 404) {
+    return `API endpoint not found (HTTP 404 at ${API_BASE_URL}). Ensure VITE_API_URL ends with /api.`;
+  }
+
+  return `${fallback} (HTTP ${error.response.status})`;
 };
 
 export const authAPI = {

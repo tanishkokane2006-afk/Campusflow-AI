@@ -51,7 +51,7 @@ const getEnv = (options = {}) => {
 
     const data = parsed.data;
     const corsOrigins = data.CORS_ORIGINS.split(",")
-        .map((origin) => origin.trim())
+        .map((origin) => origin.trim().replace(/\/+$/, ""))
         .filter(Boolean);
 
     cachedEnv = {
